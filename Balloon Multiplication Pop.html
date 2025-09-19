@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Balloon Multiplication Pop — Fixed (Compat)</title>
+  <style>
+    :root { --ui-shadow: 0 6px 20px rgba(0,0,0,0.25); }
+    html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#8ec5ff;
+      -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    }
+    #gameCanvas { display:block; width:100vw; height:100vh; touch-action:none; }
+    .hud { position:fixed; top:12px; left:12px; right:12px; display:flex; gap:10px;
+      align-items:center; justify-content:space-between; z-index:5; pointer-events:none; }
+    .panel { background:rgba(255,255,255,0.9); border-radius:14px; padding:10px 14px; box-shadow:var(--ui-shadow);
+      pointer-events:auto; display:flex; align-items:center; gap:12px; }
+    .stat { font-weight:700; font-size:clamp(14px,2.5vw,18px); display:flex; gap:8px; }
+    .hearts { letter-spacing:2px; color:#e11d48; text-shadow:0 2px 0 rgba(0,0,0,.15); }
+    .needles { letter-spacing:2px; }
+    .combo { font-weight:800; }
+    .button { border:none; border-radius:12px; padding:10px 14px; background:#111827; color:#fff; font-weight:700; box-shadow:var(--ui-shadow); cursor:pointer; }
+    .overlay { position:fixed; inset:0; display:grid; place-items:center; background:linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.6)); z-index:10; }
+    .card { background:#fff; padding:22px 18px; border-radius:18px; box-shadow:var(--ui-shadow); max-width:min(92vw,560px); width:min(92vw,560px); }
+    .title { font-size:clamp(22px,5vw,28px); text-align:center; margin:6px 0 2px; }
+    .subtitle { font-size:clamp(14px,3.6vw,16px); color:#374151; text-align:center; margin-bottom:16px; }
+    .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+    .field { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:8px 0; }
+    select, input[type=checkbox] { padding:8px 10px; border-radius:10px; border:1px solid #e5e7eb; font-weight:600; }
+    .settings { margin-top:10px; padding:10px 12px; border-radius:12px; background:#f9fafb; border:1px solid #e5e7eb; }
+    * { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Balloon Multiplication Pop game" role="img"></canvas>
+  <div class="hud">
+    <div class="panel">
+      <div class="stat">Score: <span id="score">0</span></div>
+      <div class="stat">Speed: <span id="speed">60</span> px/s</div>
+      <div class="stat hearts" id="lives">❤❤❤</div>
+      <div class="stat needles" id="needles">🪡🪡</div>
+      <div class="stat combo" id="combo">Combo ×0</div>
+    </div>
+    <div class="panel">
+      <button class="button" id="settingsBtn">⚙️ Settings</button>
+      <button class="button" id="muteBtn" aria-pressed="false">🔊 Sound</button>
+      <button class="button" id="pauseBtn" aria-pressed="false">⏸ Pause</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <div class="title">Balloon Multiplication Pop</div>
+      <div class="subtitle">Tap the balloon with the correct answer before it floats away.</div>
+      <div class="settings">
+        <div class="field">
+          <label for="modeSel">Mode</label>
+          <select id="modeSel">
+            <option value="balanced" selected>Balanced (recommended)</option>
+            <option value="gentle">Gentle/Classroom</option>
+            <option value="arcade">Arcade/Hard</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rewardSel">Streak Reward</label>
+          <select id="rewardSel">
+            <option value="life" selected>+1 Life</option>
+            <option value="slow">3s Slow-Down</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="assistChk">Assist Pulse (3s)</label>
+          <input id="assistChk" type="checkbox" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="button" id="startBtn" style="font-size:18px;padding:14px 20px;">▶ Start</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="settingsOverlay" style="display:none;">
+    <div class="card">
+      <div class="title">Settings</div>
+      <div class="settings">
+        <div class="field">
+          <label for="modeSel2">Mode</label>
+          <select id="modeSel2">
+            <option value="balanced">Balanced</option>
+            <option value="gentle">Gentle/Classroom</option>
+            <option value="arcade">Arcade/Hard</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rewardSel2">Streak Reward</label>
+          <select id="rewardSel2">
+            <option value="life">+1 Life</option>
+            <option value="slow">3s Slow-Down</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="assistChk2">Assist Pulse</label>
+          <input id="assistChk2" type="checkbox" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="button" id="applyBtn">✔ Apply</button>
+        <button class="button" id="closeSettingsBtn">✖ Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="gameOverOverlay" style="display:none;">
+    <div class="card">
+      <div class="title">Game Over</div>
+      <div class="subtitle">Final Score: <span id="finalScore">0</span></div>
+      <div class="row">
+        <button class="button" id="restartBtn" style="font-size:18px;padding:14px 20px;">↻ Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    var canvas = document.getElementById('gameCanvas');
+    var ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) { alert('2D canvas not supported in this browser.'); return; }
+    var dpr = Math.max(1, window.devicePixelRatio || 1);
+
+    // HUD elements
+    var scoreEl = document.getElementById('score');
+    var speedEl = document.getElementById('speed');
+    var livesEl = document.getElementById('lives');
+    var needlesEl = document.getElementById('needles');
+    var comboEl = document.getElementById('combo');
+
+    // Overlays & controls
+    var startOverlay = document.getElementById('startOverlay');
+    var settingsOverlay = document.getElementById('settingsOverlay');
+    var gameOverOverlay = document.getElementById('gameOverOverlay');
+    var finalScoreEl = document.getElementById('finalScore');
+    var startBtn = document.getElementById('startBtn');
+    var restartBtn = document.getElementById('restartBtn');
+    var muteBtn = document.getElementById('muteBtn');
+    var pauseBtn = document.getElementById('pauseBtn');
+    var settingsBtn = document.getElementById('settingsBtn');
+    var closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    var applyBtn = document.getElementById('applyBtn');
+
+    // Settings inputs
+    var modeSel = document.getElementById('modeSel');
+    var rewardSel = document.getElementById('rewardSel');
+    var assistChk = document.getElementById('assistChk');
+    var modeSel2 = document.getElementById('modeSel2');
+    var rewardSel2 = document.getElementById('rewardSel2');
+    var assistChk2 = document.getElementById('assistChk2');
+
+    var width = 0, height = 0;
+
+    // ------- RNG & problem -------
+    function rand(min, max){ return Math.random()*(max-min)+min; }
+    function randInt(min,max){ return Math.floor(rand(min,max+1)); }
+
+    var factorA = 1, factorB = 1, answer = 1;   // <-- seeded defaults
+    var correctId = null;
+
+    function pickFactors() {
+      factorA = randInt(1,12);
+      factorB = randInt(1,12);
+      answer = factorA * factorB;
+    }
+
+    // ------- Audio (pop) -------
+    var audioCtx = null;
+    var muted = false;
+    function initAudio() {
+      if (!audioCtx) {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            audioCtx = new AC();
+            if (audioCtx.state === 'suspended' && audioCtx.resume) { audioCtx.resume(); }
+          }
+        } catch (e) { /* ignore */ }
+      }
+    }
+    function playPop() {
+      if (muted || !audioCtx) return;
+      try {
+        var ctxA = audioCtx, dur = 0.08;
+        var noiseBuffer = ctxA.createBuffer(1, ctxA.sampleRate * dur, ctxA.sampleRate);
+        var data = noiseBuffer.getChannelData(0);
+        for (var i=0;i<data.length;i++) data[i] = (Math.random()*2-1)*Math.pow(1-i/data.length,0.75);
+        var noise = ctxA.createBufferSource(); noise.buffer = noiseBuffer;
+        var band = ctxA.createBiquadFilter(); band.type='bandpass'; band.frequency.value=1800; band.Q.value=0.6;
+        var gain = ctxA.createGain(); gain.gain.value=0.35;
+        noise.connect(band); band.connect(gain); gain.connect(ctxA.destination);
+        noise.start();
+      } catch (e) { /* ignore */ }
+    }
+
+    // ------- Game config (per mode) -------
+    var MODES = {
+      balanced: { needlesPerRound: 2, lockoutMs: 650, surge: 15, surgeCap: 45, assistDefault: false, accThreshold: 0.8, baseInc: 3, bomb:false },
+      gentle:   { needlesPerRound: 3, lockoutMs: 500, surge: 10, surgeCap: 30, assistDefault: true,  accThreshold: 0.8, baseInc: 2, bomb:false },
+      arcade:   { needlesPerRound: 0, lockoutMs: 700, surge: 20, surgeCap: 60, assistDefault: false, accThreshold: 0.9, baseInc: 5, bomb:true }
+    };
+    var BASE_START_SPEED = 60; // px/s
+
+    // ------- Game state -------
+    var COLORS = ['#ef4444','#f59e0b','#10b981','#3b82f6','#a855f7','#ec4899','#eab308'];
+    var BALOON_COUNT = 6; // correct + wrongs
+
+    var balloons = [];
+    var particles = [];
+    var lastTime = 0;
+    var elapsed = 0; // running time for animation
+    var running = false;
+    var paused = false;
+
+    var score = 0;
+    var lives = 3;
+    var combo = 0;
+    var bestCombo = 0;
+
+    // Anti-spam & difficulty pacing
+    var needlesPerRound = MODES.balanced.needlesPerRound;
+    var needlesRemaining = needlesPerRound;
+    var lockoutMs = MODES.balanced.lockoutMs;
+    var lockoutUntil = 0;
+    var surge = MODES.balanced.surge;
+    var surgeCap = MODES.balanced.surgeCap;
+    var speedBoostThisRound = 0;
+
+    // Accuracy gating
+    var lastResults = []; // booleans, last 10 rounds
+    var accThreshold = MODES.balanced.accThreshold;
+    var baseInc = MODES.balanced.baseInc;
+    var baseSpeed = BASE_START_SPEED;
+
+    // Assist
+    var assistEnabled = false;
+    var assistDelayMs = 3000;
+    var roundStartTime = 0;
+    var lastInteractionTime = 0;
+
+    // Rewards
+    var rewardType = 'life'; // 'life' or 'slow'
+    var slowUntil = 0;
+
+    // Arcade bombs
+    var bombEnabled = false;
+
+    // Global ammo mode (Arcade) replacing needles per round
+    var globalAmmo = 0;
+    var usingGlobalAmmo = false;
+
+    function setMode(mode) {
+      var m = MODES[mode] || MODES.balanced;
+      needlesPerRound = m.needlesPerRound;
+      lockoutMs = m.lockoutMs;
+      surge = m.surge;
+      surgeCap = m.surgeCap;
+      accThreshold = m.accThreshold;
+      baseInc = m.baseInc;
+      bombEnabled = m.bomb;
+      assistEnabled = (mode === 'balanced') ? assistEnabled : m.assistDefault;
+      usingGlobalAmmo = (mode === 'arcade');
+    }
+
+    // ------- Layout / drawing -------
+    function resize() {
+      var w = window.innerWidth;
+      var h = window.innerHeight;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      width = w; height = h;
+      render(); // draw background + platform with CURRENT problem
+    }
+    window.addEventListener('resize', resize, { passive: true });
+
+    function currentNow() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
+
+    function currentSpeed() {
+      var now = currentNow();
+      var slowFactor = (now < slowUntil) ? 0.6 : 1.0;
+      return (baseSpeed * slowFactor) + speedBoostThisRound;
+    }
+
+    function drawBackground() {
+      var grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0.0, '#cfefff');   /* light blue top */
+      grad.addColorStop(0.7, '#2563eb');   /* darker blue at 70% */
+      grad.addColorStop(1.0, '#34a853');   /* green bottom */
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    function roundRect(x, y, w, h, r) {
+      var rr = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function drawPlatformAndProblem() {
+      var platformW = Math.min(560, width * 0.7);
+      var platformH = Math.max(60, Math.min(100, height * 0.12));
+      var x = (width - platformW) / 2;
+      var y = height - platformH - 16;
+
+      ctx.fillStyle = '#8b5a2b';
+      roundRect(x, y, platformW, platformH, 18); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      var pad = 10;
+      roundRect(x + pad, y + pad, platformW - pad*2, platformH - pad*2, 12); ctx.fill();
+
+      // Guaranteed seeded values
+      var text = factorA + ' × ' + factorB + ' = ?';
+      ctx.fillStyle = '#111827';
+      ctx.font = 'bold ' + Math.max(20, Math.min(42, platformH * 0.45)) + 'px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + platformW/2, y + platformH/2);
+    }
+
+    function drawBalloon(b) {
+      var x = b.x, y = b.y, r = b.r, color = b.color, value = b.value, wigglePhase = b.wigglePhase, wiggleAmp = b.wiggleAmp;
+      var wobbleX = Math.sin((elapsed * 2.2) + wigglePhase) * 3;
+
+      // Assist pulse (scale) if enabled and idle long enough
+      var scale = 1;
+      var now = currentNow();
+      if (assistEnabled && b.id === correctId && (now - lastInteractionTime) > assistDelayMs) {
+        scale = 1.08 + Math.sin(now / 200) * 0.04;
+      }
+
+      // String (squiggly)
+      var stringLen = Math.max(40, r * 0.9);
+      var segments = 12;
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (var i = 0; i <= segments; i++) {
+        var t = i / segments;
+        var sx = (x + wobbleX) + Math.sin((t * Math.PI * 6) + wigglePhase) * wiggleAmp * (1 - t*0.4);
+        var sy = y + r*scale + t * stringLen;
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+
+      // Body
+      ctx.save();
+      ctx.translate(x + wobbleX, y);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      if (ctx.ellipse) { ctx.ellipse(0, 0, r * 0.9, r, 0, 0, Math.PI * 2); }
+      else { ctx.arc(0, 0, r, 0, Math.PI * 2); }
+      var grad = ctx.createRadialGradient(-r*0.3, -r*0.4, r*0.1, 0, 0, r);
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.12, color); grad.addColorStop(1, color);
+      ctx.fillStyle = grad; ctx.fill();
+
+      // Tie
+      ctx.fillStyle = '#333';
+      ctx.beginPath(); ctx.moveTo(0, r); ctx.lineTo(-6, r+6); ctx.lineTo(6, r+6); ctx.closePath(); ctx.fill();
+
+      // Bomb marker or number
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold ' + Math.max(16, r * 0.9) + 'px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+      if (b.bomb) ctx.fillText('☠', 0, -r * 0.15); else ctx.fillText(String(value), 0, -r * 0.05);
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (var i=0;i<particles.length;i++) {
+        var p = particles[i];
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function spawnPopParticles(x, y, color) {
+      for (var i = 0; i < 16; i++) {
+        particles.push({
+          x: x, y: y,
+          vx: Math.cos((i/16) * Math.PI * 2) * (50 + Math.random()*90),
+          vy: Math.sin((i/16) * Math.PI * 2) * (50 + Math.random()*90),
+          size: 2 + Math.random()*2,
+          color: color,
+          life: 1
+        });
+      }
+    }
+
+    function createBalloon(x, y, value, speed) {
+      var r = Math.min(width, height) * 0.05 + rand(-6, 6);
+      return {
+        id: ++createBalloon._id,
+        x: x, y: y, r: r, value: value,
+        color: COLORS[Math.floor(Math.random()*COLORS.length)],
+        speed: speed,
+        wigglePhase: rand(0, Math.PI*2),
+        wiggleAmp: rand(2,5),
+        correct: value === answer,
+        bomb: false
+      };
+    }
+    createBalloon._id = 0;
+
+    function placeBalloons() {
+      balloons = [];
+      var margin = 40;
+      var speedNow = currentSpeed();
+      var xs = [];
+      for (var i=0;i<30 && xs.length<BALOON_COUNT;i++){
+        var x = rand(margin, width - margin);
+        var ok = true;
+        for (var k=0;k<xs.length;k++){ if (Math.abs(xs[k]-x) <= 60) { ok=false; break; } }
+        if (ok) xs.push(x);
+      }
+      while (xs.length < BALOON_COUNT) xs.push(rand(margin, width - margin));
+
+      // Build candidate values (correct + nearby wrong answers)
+      var values = {}; values[answer] = true;
+      while (Object.keys(values).length < BALOON_COUNT) {
+        var v = Math.max(1, Math.min(144, Math.round(answer + rand(-20, 20)) || randInt(1,144)));
+        values[v] = true;
+      }
+      var vals = Object.keys(values).map(function(n){ return parseInt(n,10); });
+      for (var j=vals.length-1;j>0;j--){ var t = Math.floor(Math.random()*(j+1)); var tmp = vals[j]; vals[j]=vals[t]; vals[t]=tmp; }
+
+      for (var q=0;q<BALOON_COUNT;q++){
+        var bx = xs[q];
+        var by = height + rand(10,120);
+        var b = createBalloon(bx, by, vals[q], speedNow * rand(0.95,1.05));
+        balloons.push(b);
+        if (b.correct) correctId = b.id;
+      }
+
+      // Bomb (Arcade only): convert one wrong to a bomb
+      if (bombEnabled) {
+        var wrongs = [];
+        for (var w=0; w<balloons.length; w++){ if (!balloons[w].correct) wrongs.push(w); }
+        if (wrongs.length > 0) {
+          var idx = wrongs[Math.floor(Math.random() * wrongs.length)];
+          balloons[idx].bomb = true;
+        }
+      }
+
+      roundStartTime = currentNow();
+      lastInteractionTime = roundStartTime;
+      speedBoostThisRound = 0;
+      if (!usingGlobalAmmo) {
+        needlesRemaining = needlesPerRound;
+      }
+    }
+
+    // ------- Game loop -------
+    function update(dt) {
+      if (!running || paused) return;
+      elapsed += dt;
+
+      var targetSpeed = currentSpeed();
+      for (var i=0;i<balloons.length;i++) {
+        var b = balloons[i];
+        b.y -= b.speed * dt;
+        b.x += Math.sin((elapsed + b.wigglePhase) * 0.8) * 0.02;
+        b.speed += (targetSpeed - b.speed) * 0.6 * dt;
+      }
+
+      // Offscreen check
+      for (var j = balloons.length - 1; j >= 0; j--) {
+        var bb = balloons[j];
+        if (bb.y + bb.r < 0) {
+          balloons.splice(j, 1);
+          if (bb.id === correctId) {
+            recordResult(false);
+            lives -= 1;
+            updateHUD();
+            if (lives <= 0) { endGame(); return; }
+            nextRound();
+          }
+        }
+      }
+
+      // Particles
+      for (var p = particles.length - 1; p >= 0; p--) {
+        var pp = particles[p];
+        pp.x += pp.vx * dt; pp.y += pp.vy * dt;
+        pp.vy += 100 * dt; pp.life -= dt * 1.6;
+        if (pp.life <= 0) particles.splice(p, 1);
+      }
+
+      speedEl.textContent = String(Math.round(targetSpeed));
+    }
+
+    function render() {
+      drawBackground();
+      drawPlatformAndProblem();
+      for (var i=0;i<balloons.length;i++) drawBalloon(balloons[i]);
+      drawParticles();
+    }
+
+    function loop(ts) {
+      if (!lastTime) lastTime = ts;
+      var dt = Math.min(0.033, (ts - lastTime) / 1000);
+      lastTime = ts;
+      update(dt);
+      render();
+      if (running) requestAnimationFrame(loop);
+    }
+
+    // ------- HUD & progression -------
+    function updateHUD() {
+      scoreEl.textContent = String(score);
+      livesEl.textContent = new Array(Math.max(0, lives)+1).join('❤');
+      if (usingGlobalAmmo) {
+        needlesEl.textContent = 'Ammo: ' + globalAmmo;
+      } else {
+        needlesEl.textContent = new Array(Math.max(0, needlesRemaining)+1).join('🪡');
+      }
+      comboEl.textContent = 'Combo ×' + combo;
+    }
+
+    function recordResult(ok) {
+      lastResults.push(!!ok);
+      if (lastResults.length > 10) lastResults.shift();
+    }
+    function getAccuracy() {
+      if (lastResults.length === 0) return 1;
+      var s = 0; for (var i=0;i<lastResults.length;i++) if (lastResults[i]) s++;
+      return s / lastResults.length;
+    }
+    function maybeLevelUp() {
+      var acc = getAccuracy();
+      if (acc >= accThreshold) {
+        baseSpeed = Math.min(140, baseSpeed + baseInc);
+      }
+    }
+
+    function nextRound() {
+      pickFactors();
+      placeBalloons();
+      updateHUD();
+    }
+
+    // ------- Start/End -------
+    function startGame() {
+      initAudio();
+      running = true; paused = false; lastTime = 0; elapsed = 0;
+      score = 0; lives = 3; combo = 0; bestCombo = 0; baseSpeed = BASE_START_SPEED;
+      lastResults = []; slowUntil = 0;
+      if (usingGlobalAmmo) globalAmmo = 12; // arcade start
+      updateHUD();
+      pickFactors();       // ensure a fresh problem for the first round
+      placeBalloons();
+      startOverlay.style.display = 'none';
+      settingsOverlay.style.display = 'none';
+      gameOverOverlay.style.display = 'none';
+      requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+      running = false;
+      finalScoreEl.textContent = String(score);
+      gameOverOverlay.style.display = 'grid';
+    }
+
+    // ------- Penalties / rewards -------
+    function wrongPopConsequences() {
+      if (usingGlobalAmmo) {
+        globalAmmo -= 2;
+        if (globalAmmo <= 0) {
+          lives -= 1; recordResult(false);
+          updateHUD();
+          if (lives <= 0) { endGame(); return; }
+          nextRound();
+          return;
+        }
+      } else {
+        needlesRemaining = Math.max(0, needlesRemaining - 1);
+        if (needlesRemaining === 0) {
+          lives -= 1; recordResult(false);
+          updateHUD();
+          if (lives <= 0) { endGame(); return; }
+          nextRound();
+          return;
+        }
+      }
+      speedBoostThisRound = Math.min(surgeCap, speedBoostThisRound + surge);
+      combo = 0;
+      updateHUD();
+    }
+
+    function applyReward() {
+      if (rewardType === 'life') {
+        if (lives < 3) { lives += 1; }
+      } else if (rewardType === 'slow') {
+        slowUntil = currentNow() + 3000;
+      }
+    }
+
+    // ------- Input -------
+    function getCanvasPos(evt) {
+      var rect = canvas.getBoundingClientRect();
+      if (evt.touches && evt.touches[0]) {
+        return { x: evt.touches[0].clientX - rect.left, y: evt.touches[0].clientY - rect.top };
+        }
+      var cx = (typeof evt.clientX !== 'undefined' && evt.clientX !== null) ? evt.clientX : (evt.pageX || 0);
+      var cy = (typeof evt.clientY !== 'undefined' && evt.clientY !== null) ? evt.clientY : (evt.pageY || 0);
+      return { x: cx - rect.left, y: cy - rect.top };
+    }
+
+    function popBalloonAt(px, py) {
+      var now = currentNow();
+      if (now < lockoutUntil) return;
+      lockoutUntil = now + lockoutMs;
+      lastInteractionTime = now;
+
+      for (var i = balloons.length - 1; i >= 0; i--) {
+        var b = balloons[i];
+        var dx = px - b.x; var dy = py - b.y;
+        if (dx*dx + dy*dy <= b.r * b.r) {
+          // POP!
+          playPop();
+          spawnPopParticles(b.x, b.y, b.color);
+          balloons.splice(i, 1);
+          if (b.bomb) {
+            // immediate life loss and new round
+            lives -= 1; combo = 0; recordResult(false);
+            updateHUD();
+            if (lives <= 0) { endGame(); return; }
+            nextRound();
+            return;
+          }
+          if (b.id === correctId) {
+            // Round win
+            score += 1; combo += 1; if (combo > bestCombo) bestCombo = combo;
+            recordResult(true);
+            // Streak reward every 5
+            if (combo > 0 && (combo % 5) === 0) { applyReward(); }
+            maybeLevelUp();
+            updateHUD();
+            nextRound();
+          } else {
+            wrongPopConsequences();
+          }
+          return; // only pop one
+        }
+      }
+    }
+
+    // Prefer PointerEvent; fallback to touch/click
+    function onPointer(e) {
+      if (!running) return;
+      initAudio();
+      var pos = getCanvasPos(e);
+      popBalloonAt(pos.x, pos.y);
+      if (e && e.preventDefault) e.preventDefault();
+    }
+    if (window.PointerEvent){
+      canvas.addEventListener('pointerdown', onPointer, { passive:false });
+    } else {
+      canvas.addEventListener('touchstart', onPointer, { passive:false });
+      canvas.addEventListener('mousedown', onPointer);
+    }
+
+    // ------- Buttons -------
+    startBtn.addEventListener('click', function() {
+      setMode(modeSel.value);
+      rewardType = rewardSel.value;
+      assistEnabled = !!assistChk.checked;
+      startGame();
+    });
+    restartBtn.addEventListener('click', function(){ startGame(); });
+
+    settingsBtn.addEventListener('click', function() {
+      // prime settings overlay from current values
+      modeSel2.value = usingGlobalAmmo ? 'arcade' : (needlesPerRound === 3 ? 'gentle' : 'balanced');
+      rewardSel2.value = rewardType;
+      assistChk2.checked = !!assistEnabled;
+      settingsOverlay.style.display = 'grid';
+    });
+    if (closeSettingsBtn) {
+      closeSettingsBtn.addEventListener('click', function(){ settingsOverlay.style.display = 'none'; });
+    }
+    if (applyBtn) {
+      applyBtn.addEventListener('click', function() {
+        setMode(modeSel2.value);
+        rewardType = rewardSel2.value;
+        assistEnabled = !!assistChk2.checked;
+        settingsOverlay.style.display = 'none';
+        updateHUD();
+      });
+    }
+
+    muteBtn.addEventListener('click', function() {
+      muted = !muted;
+      muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+      muteBtn.setAttribute('aria-pressed', String(muted));
+      initAudio();
+    });
+
+    pauseBtn.addEventListener('click', function() {
+      paused = !paused;
+      pauseBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+      pauseBtn.setAttribute('aria-pressed', String(paused));
+      if (!paused && running) { lastTime = 0; requestAnimationFrame(loop); }
+    });
+
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) { paused = true; pauseBtn.textContent = '▶ Resume'; }
+    });
+
+    // ---------- Boot ----------
+    pickFactors();   // <-- seed the very first problem BEFORE any render
+    resize();        // sets canvas size + renders platform with seeded problem
+    render();        // ensure initial platform shows valid "a × b = ?"
+  })();
+  </script>
+</body>
+</html>
